@@ -595,4 +595,29 @@ mod tests {
             Duration::from_nanos(1_500)
         );
     }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::test_runner::Config {
+            rng_seed: proptest::test_runner::RngSeed::Fixed(20261201),
+            ..proptest::test_runner::Config::default()
+        })]
+
+        /// duration() is defined for every pair of timestamps: the elapsed time
+        /// when the clock moved forwards, and zero when it moved backwards.
+        #[test]
+        fn duration_is_total(start_ns: u64, end_ns: u64) {
+            // SAFETY: s2n_event_handshake only contains integers and pointers,
+            // for which all-zero is a valid value.
+            let mut raw: s2n_tls_sys::s2n_event_handshake = unsafe { std::mem::zeroed() };
+            raw.handshake_start_ns = start_ns;
+            raw.handshake_end_ns = end_ns;
+
+            let expected = if end_ns >= start_ns {
+                Duration::from_nanos(end_ns - start_ns)
+            } else {
+                Duration::ZERO
+            };
+            proptest::prop_assert_eq!(HandshakeEvent::new(&raw).duration(), expected);
+        }
+    }
 }
