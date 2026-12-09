@@ -192,6 +192,26 @@ fn s2n_pure_mlkem768_client() {
 }
 
 #[test]
+fn s2n_pure_mlkem768_server() {
+    required_capability(&[Capability::Tls13, Capability::MLKem], || {
+        let mut configs =
+            TlsConfigBuilderPair::<SslContextBuilder, s2n_tls::config::Builder>::default();
+        configs.client.set_groups_list("MLKEM768").unwrap();
+        configs
+            .server
+            .set_security_policy(&Policy::from_version("test_pq_only").unwrap())
+            .unwrap();
+
+        let mut pair: TlsConnPair<OpenSslConnection, S2NConnection> = configs.connection_pair();
+        pair.handshake().unwrap();
+        assert_eq!(
+            pair.server.connection().selected_key_exchange_group(),
+            Some("MLKEM768")
+        );
+    });
+}
+
+#[test]
 fn s2n_pure_mlkem_client() {
     required_capability(&[Capability::MLKem, Capability::MLDsa], || {
         let mldsa87 = &certs::ML_DSA_87;
