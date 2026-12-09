@@ -33,6 +33,21 @@ const struct s2n_kem_group *pq_kem_groups_cnsa2_2026_02[] = {
     &s2n_pure_mlkem_1024,
 };
 
+/* Keep the dated CRT policies fixed as new groups are added to kem_preferences_all. */
+static const struct s2n_kem_group *pq_kem_groups_crt_2026_04[] = {
+    &s2n_x25519_mlkem_768,
+    &s2n_secp256r1_mlkem_768,
+    &s2n_secp384r1_mlkem_1024,
+    &s2n_pure_mlkem_1024,
+};
+
+const struct s2n_kem_preferences kem_preferences_crt_2026_04 = {
+    .kem_count = 0,
+    .kems = NULL,
+    .tls13_kem_group_count = s2n_array_len(pq_kem_groups_crt_2026_04),
+    .tls13_kem_groups = pq_kem_groups_crt_2026_04,
+};
+
 const struct s2n_kem_preferences kem_preferences_pq_tls_1_3_ietf_2024_10 = {
     .kem_count = 0,
     .kems = NULL,
