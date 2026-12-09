@@ -117,6 +117,11 @@ const char *cipher_exceptions[] = {
     "CloudFront-Upstream-TLS-1-1-2025-PQ-KX",
     "CloudFront-Upstream-TLS-1-2-2025-PQ-KX",
     "CloudFront-Upstream-TLS-1-3-2025-PQ-KX",
+    "CloudFront-Upstream-2026-PQ-KX",
+    "CloudFront-Upstream-TLS-1-0-2026-PQ-KX",
+    "CloudFront-Upstream-TLS-1-1-2026-PQ-KX",
+    "CloudFront-Upstream-TLS-1-2-2026-PQ-KX",
+    "CloudFront-Upstream-TLS-1-3-2026-PQ-KX",
     "CloudFront-SSL-v-3",
     "CloudFront-TLS-1-0-2014",
     "CloudFront-TLS-1-0-2014-PQ-Beta",
@@ -136,6 +141,9 @@ const char *tls_version_exceptions[] = {
     "CloudFront-Upstream-2025-PQ-KX",
     "CloudFront-Upstream-TLS-1-0-2025-PQ-KX",
     "CloudFront-Upstream-TLS-1-1-2025-PQ-KX",
+    "CloudFront-Upstream-2026-PQ-KX",
+    "CloudFront-Upstream-TLS-1-0-2026-PQ-KX",
+    "CloudFront-Upstream-TLS-1-1-2026-PQ-KX",
     "CloudFront-SSL-v-3",
     "CloudFront-TLS-1-0-2014",
     "CloudFront-TLS-1-0-2014-PQ-Beta",
@@ -410,6 +418,16 @@ int main(int argc, char **argv)
             /* Default CRT policy does not support ML-DSA-87 and prefers hybrid MLKEM over pure MLKEM1024. */
             {
                 .client_policy = "AWS-CRT-SDK-TLSv1.0-2025-PQ",
+                .server_policy = "cnsa_1_2_interop",
+                .server_name = "localhost",
+                .expected_error = S2N_ERR_OK,
+                .hrr_expected = true,
+                .expected_group = "MLKEM1024",
+                .expected_sig_scheme = "ecdsa_secp384r1_sha384",
+            },
+            /* The origin requests pure MLKEM1024 after the client initially offers a hybrid share. */
+            {
+                .client_policy = "CloudFront-Upstream-TLS-1-3-2026-PQ-KX",
                 .server_policy = "cnsa_1_2_interop",
                 .server_name = "localhost",
                 .expected_error = S2N_ERR_OK,
