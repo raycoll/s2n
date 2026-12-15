@@ -19,6 +19,7 @@
 
 #include "api/s2n.h"
 #include "s2n_test.h"
+#include "testlib/s2n_mem_testlib.h"
 #include "testlib/s2n_testlib.h"
 #include "tls/s2n_connection.h"
 #include "tls/s2n_handshake.h"
@@ -289,6 +290,31 @@ int main(int argc, char **argv)
 
         /* at this point the application has received the full message and the `in` buffer should be freed */
         EXPECT_EQUAL(client_conn->buffer_in.blob.size, 0);
+
+        /* A partial header fits in the connection. Receiving it should not
+         * allocate a fragment buffer, even temporarily, before blocking.
+         */
+        {
+            const uint8_t message[] = { 1, 2, 3 };
+            EXPECT_SUCCESS(s2n_stuffer_rewrite(&client_in));
+            EXPECT_EQUAL(s2n_send(server_conn, message, sizeof(message), &blocked), sizeof(message));
+            uint64_t received = s2n_connection_get_wire_bytes_in(client_conn);
+            uint32_t end = client_in.write_cursor;
+            client_in.write_cursor = S2N_TLS_RECORD_HEADER_LENGTH - 1;
+            {
+                DEFER_CLEANUP(struct s2n_mem_test_cb_scope scope = { 0 }, s2n_mem_test_free_callbacks);
+                EXPECT_OK(s2n_mem_test_init_callbacks(&scope));
+                EXPECT_FAILURE_WITH_ERRNO(s2n_recv(client_conn, buf, sizeof(buf), &blocked), S2N_ERR_IO_BLOCKED);
+                EXPECT_EQUAL(blocked, S2N_BLOCKED_ON_READ);
+                EXPECT_OK(s2n_mem_test_assert_malloc_count(0));
+            }
+            EXPECT_EQUAL(s2n_connection_get_wire_bytes_in(client_conn), received + client_in.write_cursor);
+
+            client_in.write_cursor = end;
+            EXPECT_EQUAL(s2n_recv(client_conn, buf, sizeof(buf), &blocked), sizeof(message));
+            EXPECT_BYTEARRAY_EQUAL(buf, message, sizeof(message));
+            EXPECT_EQUAL(s2n_connection_get_wire_bytes_in(client_conn), received + end);
+        }
     };
 
     EXPECT_SUCCESS(s2n_config_free(config));

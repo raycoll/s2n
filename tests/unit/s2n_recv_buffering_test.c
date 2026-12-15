@@ -21,6 +21,7 @@
 
 struct s2n_recv_wrapper {
     size_t count;
+    struct s2n_connection *enable_buffering;
     s2n_recv_fn *inner_recv;
     void *inner_recv_ctx;
 };
@@ -29,6 +30,10 @@ static int s2n_counting_read(void *io_context, uint8_t *buf, uint32_t len)
 {
     struct s2n_recv_wrapper *context = (struct s2n_recv_wrapper *) io_context;
     context->count++;
+    if (context->enable_buffering && context->count == 1) {
+        POSIX_GUARD(s2n_connection_set_recv_buffering(context->enable_buffering, true));
+        len = S2N_MIN(len, 2);
+    }
     return context->inner_recv(context->inner_recv_ctx, buf, len);
 }
 
@@ -99,6 +104,18 @@ int main(int argc, char **argv)
         EXPECT_EQUAL(s2n_recv(server, buffer, sizeof(test_data), &blocked), sizeof(test_data));
         EXPECT_BYTEARRAY_EQUAL(buffer, test_data, sizeof(test_data));
         EXPECT_EQUAL(counter.count, 1);
+
+        /* Enable read-ahead after two header bytes. The next callback
+         * should read the rest of the header and the payload together.
+         */
+        EXPECT_SUCCESS(s2n_connection_set_recv_buffering(server, false));
+        EXPECT_SUCCESS(s2n_connection_release_buffers(server));
+        counter.count = 0;
+        counter.enable_buffering = server;
+        EXPECT_EQUAL(s2n_send(client, test_data, sizeof(test_data), &blocked), sizeof(test_data));
+        EXPECT_EQUAL(s2n_recv(server, buffer, sizeof(test_data), &blocked), sizeof(test_data));
+        EXPECT_BYTEARRAY_EQUAL(buffer, test_data, sizeof(test_data));
+        EXPECT_EQUAL(counter.count, 2);
     }
     const uint32_t test_record_size = test_record_size_val;
 

@@ -52,6 +52,18 @@ S2N_RESULT s2n_recv_in_init(struct s2n_connection *conn, uint32_t written, uint3
     return S2N_RESULT_OK;
 }
 
+static S2N_RESULT s2n_read_in_once(struct s2n_connection *conn, struct s2n_stuffer *output, uint32_t length)
+{
+    errno = 0;
+    int r = s2n_connection_recv_stuffer(output, conn, length);
+    if (r == 0) {
+        s2n_atomic_flag_set(&conn->read_closed);
+    }
+    RESULT_GUARD(s2n_io_check_read_result(r));
+    conn->wire_bytes_in += r;
+    return S2N_RESULT_OK;
+}
+
 S2N_RESULT s2n_read_in_bytes(struct s2n_connection *conn, struct s2n_stuffer *output, uint32_t length)
 {
     while (s2n_stuffer_data_available(output) < length) {
@@ -59,13 +71,7 @@ S2N_RESULT s2n_read_in_bytes(struct s2n_connection *conn, struct s2n_stuffer *ou
         if (conn->recv_buffering) {
             remaining = S2N_MAX(remaining, s2n_stuffer_space_remaining(output));
         }
-        errno = 0;
-        int r = s2n_connection_recv_stuffer(output, conn, remaining);
-        if (r == 0) {
-            s2n_atomic_flag_set(&conn->read_closed);
-        }
-        RESULT_GUARD(s2n_io_check_read_result(r));
-        conn->wire_bytes_in += r;
+        RESULT_GUARD(s2n_read_in_once(conn, output, remaining));
     }
 
     return S2N_RESULT_OK;
@@ -107,6 +113,28 @@ int s2n_read_full_record(struct s2n_connection *conn, uint8_t *record_type, int 
     /* Read the record until we at least have a header */
     POSIX_GUARD(s2n_stuffer_reread(&conn->header_in));
     uint32_t header_available = s2n_stuffer_data_available(&conn->header_in);
+
+    /* If there is no receive buffer yet, read into the fixed header.
+     * A partial header can block without allocating fragment storage.
+     */
+    if (!conn->recv_buffering && conn->buffer_in.blob.data == NULL) {
+        uint32_t start = header_available;
+        while (header_available < S2N_TLS_RECORD_HEADER_LENGTH && !conn->recv_buffering) {
+            POSIX_GUARD_RESULT(s2n_read_in_once(conn, &conn->header_in, S2N_TLS_RECORD_HEADER_LENGTH - header_available));
+            header_available = s2n_stuffer_data_available(&conn->header_in);
+        }
+
+        /* A receive callback can enable buffering. Put the bytes it returned
+         * where the buffered path expects them to preserve read-ahead sizes.
+         */
+        if (conn->recv_buffering) {
+            uint32_t received = header_available - start;
+            POSIX_GUARD(s2n_stuffer_resize_if_empty(&conn->buffer_in, S2N_LARGE_FRAGMENT_LENGTH));
+            POSIX_GUARD(s2n_stuffer_write_bytes(&conn->buffer_in, conn->header_in.blob.data + start, received));
+            POSIX_GUARD(s2n_stuffer_wipe_n(&conn->header_in, received));
+            header_available = start;
+        }
+    }
     if (header_available < S2N_TLS_RECORD_HEADER_LENGTH) {
         uint32_t header_remaining = S2N_TLS_RECORD_HEADER_LENGTH - header_available;
         s2n_result ret = s2n_recv_buffer_in(conn, header_remaining);
