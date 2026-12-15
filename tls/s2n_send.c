@@ -186,7 +186,10 @@ ssize_t s2n_sendv_with_offset_impl(struct s2n_connection *conn, const struct iov
         conn->last_write_elapsed = elapsed;
     }
 
-    /* Now write the data we were asked to send this round */
+    /* On retry, skip data consumed by the record we just flushed. Keep the
+     * cursor local because the caller can supply a different iovec on retry.
+     */
+    size_t iov_offset = (size_t) offs + conn->current_user_data_consumed;
     while (total_size - conn->current_user_data_consumed) {
         ssize_t to_write = S2N_MIN(total_size - conn->current_user_data_consumed, max_payload_size);
 
@@ -212,10 +215,18 @@ ssize_t s2n_sendv_with_offset_impl(struct s2n_connection *conn, const struct iov
 
         POSIX_GUARD(s2n_post_handshake_send(conn, blocked));
 
-        /* Write and encrypt the record */
-        int written_to_record = s2n_record_writev(conn, TLS_APPLICATION_DATA, bufs, count,
-                conn->current_user_data_consumed + offs, to_write);
+        /* Drop fully consumed buffers so record_writev doesn't rescan the
+         * entire prefix for every record. At least one buffer has data left.
+         */
+        while (count > 1 && iov_offset >= bufs[0].iov_len) {
+            iov_offset -= bufs[0].iov_len;
+            bufs++;
+            count--;
+        }
+
+        int written_to_record = s2n_record_writev(conn, TLS_APPLICATION_DATA, bufs, count, iov_offset, to_write);
         POSIX_GUARD(written_to_record);
+        iov_offset += written_to_record;
         conn->current_user_data_consumed += written_to_record;
         conn->active_application_bytes_consumed += written_to_record;
 
