@@ -27,30 +27,30 @@ S2N_FILES+=$(find "$PWD"/tests/integrationv2 -type f -name "*.py")
 S2N_FILES+=" "
 S2N_FILES+=$(find "$PWD" -type f -name "*.rs" | grep -v target)
 
-FAILED=0
-
-for file in $S2N_FILES; do
-    # The phrase "Copyright (20xx) Amazon.com, Inc. or its affiliates" should appear at least once in the first 4 lines of every file
-    COUNT=`head -4 $file | grep -i "Copyright" | grep -i "Amazon.com, Inc. or its affiliates" | wc -l`;
-    if [ "$COUNT" == "0" ];
-    then
-        FAILED=1;
-        echo "Copyright Check Failed: $file";
-    fi
-done
-
-for file in $S2N_FILES; do
-    # The Apache 2.0 License should appear in every file
-    COUNT=`head -5 $file | grep -E "Apache License, Version 2.0|Apache-2.0" | wc -l`;
-    if [ "$COUNT" == "0" ];
-    then
-        FAILED=1;
-        echo "License Check Failed: $file";
-    fi
-done
-
-if [ $FAILED == 1 ];
-then
+# Read each header once. Report failures in the original order, including
+# files with no lines, which never trigger a record in awk.
+if ! awk '
+    FNR <= 4 && tolower($0) ~ /copyright/ && tolower($0) ~ /amazon.com, inc. or its affiliates/ {
+        copyright[FILENAME] = 1
+    }
+    /Apache License, Version 2.0|Apache-2.0/ { license[FILENAME] = 1 }
+    FNR == 5 { nextfile }
+    END {
+        for (i = 1; i < ARGC; i++) {
+            if (!copyright[ARGV[i]]) {
+                print "Copyright Check Failed: " ARGV[i]
+                failed = 1
+            }
+        }
+        for (i = 1; i < ARGC; i++) {
+            if (!license[ARGV[i]]) {
+                print "License Check Failed: " ARGV[i]
+                failed = 1
+            }
+        }
+        if (failed) exit 1
+    }
+' $S2N_FILES; then
     printf "\\033[31;1mFAILED Copyright Check\\033[0m\\n"
     exit -1
 else
