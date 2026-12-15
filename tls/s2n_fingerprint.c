@@ -167,28 +167,18 @@ int s2n_fingerprint_get_raw(struct s2n_fingerprint *fingerprint,
     return S2N_SUCCESS;
 }
 
-/* See https://datatracker.ietf.org/doc/html/rfc8701
- * for an explanation of GREASE and lists of the GREASE values.
- */
-static S2N_RESULT s2n_assert_grease_value(uint16_t val)
-{
-    uint8_t byte1 = val >> 8;
-    uint8_t byte2 = val & 0x00FF;
-    /* Both bytes of the GREASE values are identical */
-    RESULT_ENSURE_EQ(byte1, byte2);
-    /* The GREASE value bytes all follow the format 0x[0-F]A.
-     * So 0x0A, 0x1A, 0x2A etc, up to 0xFA. */
-    RESULT_ENSURE_EQ((byte1 | 0xF0), 0xFA);
-    return S2N_RESULT_OK;
-}
-
 /**
  *= https://raw.githubusercontent.com/FoxIO-LLC/ja4/df3c067/technical_details/JA4.md#details
  *# The program needs to ignore GREASE values anywhere it sees them
  */
 bool s2n_fingerprint_is_grease_value(uint16_t val)
 {
-    return s2n_result_is_ok(s2n_assert_grease_value(val));
+    /* RFC 8701 GREASE values have two identical bytes ending in 0xA.
+     * https://datatracker.ietf.org/doc/html/rfc8701#section-2
+     */
+    uint8_t high = val >> 8;
+    uint8_t low = val & 0xFF;
+    return high == low && (low & 0x0F) == 0x0A;
 }
 
 S2N_RESULT s2n_fingerprint_parse_extension(struct s2n_stuffer *input, uint16_t *iana)

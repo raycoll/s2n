@@ -276,12 +276,13 @@ int main(int argc, char **argv)
         EXPECT_TRUE(s2n_fingerprint_hash_do_digest(&hash));
     };
 
-    /* Test s2n_assert_grease_value */
+    /* Test s2n_fingerprint_is_grease_value */
     {
         EXPECT_TRUE(s2n_fingerprint_is_grease_value(0x0A0A));
         EXPECT_TRUE(s2n_fingerprint_is_grease_value(0xFAFA));
         EXPECT_FALSE(s2n_fingerprint_is_grease_value(0x0000));
         EXPECT_FALSE(s2n_fingerprint_is_grease_value(0x0001));
+        EXPECT_FALSE(s2n_fingerprint_is_grease_value(0x1A2A));
     };
 
     /* Test s2n_fingerprint_new / s2n_fingerprint_free */
