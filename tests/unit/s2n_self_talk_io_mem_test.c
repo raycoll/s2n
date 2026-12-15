@@ -315,6 +315,24 @@ int main(int argc, char **argv)
             EXPECT_BYTEARRAY_EQUAL(buf, message, sizeof(message));
             EXPECT_EQUAL(s2n_connection_get_wire_bytes_in(client_conn), received + end);
         }
+
+        /* A full-size payload plus TLS overhead outgrows a 16 KiB buffer.
+         * Allocate the receive buffer once and release it after delivery.
+         */
+        {
+            uint8_t payload[S2N_LARGE_FRAGMENT_LENGTH] = { 42 };
+            uint8_t received[S2N_LARGE_FRAGMENT_LENGTH] = { 0 };
+            EXPECT_SUCCESS(s2n_connection_prefer_throughput(server_conn));
+            EXPECT_SUCCESS(s2n_stuffer_rewrite(&client_in));
+            EXPECT_EQUAL(s2n_send(server_conn, payload, sizeof(payload), &blocked), sizeof(payload));
+
+            DEFER_CLEANUP(struct s2n_mem_test_cb_scope scope = { 0 }, s2n_mem_test_free_callbacks);
+            EXPECT_OK(s2n_mem_test_init_callbacks(&scope));
+            EXPECT_EQUAL(s2n_recv(client_conn, received, sizeof(received), &blocked), sizeof(payload));
+            EXPECT_BYTEARRAY_EQUAL(received, payload, sizeof(payload));
+            EXPECT_OK(s2n_mem_test_assert_malloc_count(1));
+            EXPECT_OK(s2n_mem_test_assert_all_freed());
+        }
     };
 
     EXPECT_SUCCESS(s2n_config_free(config));

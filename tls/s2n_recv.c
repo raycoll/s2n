@@ -77,9 +77,18 @@ S2N_RESULT s2n_read_in_bytes(struct s2n_connection *conn, struct s2n_stuffer *ou
     return S2N_RESULT_OK;
 }
 
-static S2N_RESULT s2n_recv_buffer_in(struct s2n_connection *conn, size_t min_size)
+static S2N_RESULT s2n_recv_buffer_in(struct s2n_connection *conn, uint32_t min_size)
 {
-    RESULT_GUARD_POSIX(s2n_stuffer_resize_if_empty(&conn->buffer_in, S2N_LARGE_FRAGMENT_LENGTH));
+    /* A full-sized encrypted fragment exceeds the plaintext limit. If we
+     * already know its length, allocate the capacity that reserve_space
+     * would grow to, avoiding an immediate second allocation and copy.
+     * Buffered reads use the initial capacity to decide how far to read ahead.
+     */
+    uint32_t initial_size = S2N_LARGE_FRAGMENT_LENGTH;
+    if (min_size > initial_size && !conn->recv_buffering) {
+        initial_size = S2N_MAX(min_size, initial_size + S2N_MIN_STUFFER_GROWTH_IN_BYTES);
+    }
+    RESULT_GUARD_POSIX(s2n_stuffer_resize_if_empty(&conn->buffer_in, initial_size));
     uint32_t buffer_in_available = s2n_stuffer_data_available(&conn->buffer_in);
     if (buffer_in_available < min_size) {
         uint32_t remaining = min_size - buffer_in_available;
