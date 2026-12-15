@@ -175,7 +175,8 @@ static int s2n_connection_free_managed_recv_io(struct s2n_connection *conn)
 
 #ifndef _WIN32
     if (conn->managed_recv_io) {
-        POSIX_GUARD(s2n_free_object((uint8_t **) &conn->recv_io_context, sizeof(struct s2n_socket_read_io_context)));
+        conn->socket_io.read = (struct s2n_socket_read_io_context) { 0 };
+        conn->recv_io_context = NULL;
         conn->managed_recv_io = false;
         conn->recv = NULL;
     }
@@ -189,7 +190,8 @@ static int s2n_connection_free_managed_send_io(struct s2n_connection *conn)
 
 #ifndef _WIN32
     if (conn->managed_send_io) {
-        POSIX_GUARD(s2n_free_object((uint8_t **) &conn->send_io_context, sizeof(struct s2n_socket_write_io_context)));
+        conn->socket_io.write = (struct s2n_socket_write_io_context) { 0 };
+        conn->send_io_context = NULL;
         conn->managed_send_io = false;
         conn->send = NULL;
     }
@@ -904,18 +906,10 @@ int s2n_connection_set_client_auth_type(struct s2n_connection *conn, s2n_cert_au
 #ifndef _WIN32
 int s2n_connection_set_read_fd(struct s2n_connection *conn, int rfd)
 {
-    struct s2n_blob ctx_mem = { 0 };
-    struct s2n_socket_read_io_context *peer_socket_ctx = NULL;
-
     POSIX_ENSURE_REF(conn);
-    POSIX_GUARD(s2n_alloc(&ctx_mem, sizeof(struct s2n_socket_read_io_context)));
-    POSIX_GUARD(s2n_blob_zero(&ctx_mem));
-
-    peer_socket_ctx = (struct s2n_socket_read_io_context *) (void *) ctx_mem.data;
-    peer_socket_ctx->fd = rfd;
-
     POSIX_GUARD(s2n_connection_set_recv_cb(conn, s2n_socket_read));
-    POSIX_GUARD(s2n_connection_set_recv_ctx(conn, peer_socket_ctx));
+    conn->socket_io.read = (struct s2n_socket_read_io_context) { .fd = rfd };
+    POSIX_GUARD(s2n_connection_set_recv_ctx(conn, &conn->socket_io.read));
     conn->managed_recv_io = true;
 
     /* This is only needed if the user is using corked io.
@@ -939,18 +933,10 @@ int s2n_connection_get_read_fd(struct s2n_connection *conn, int *readfd)
 
 int s2n_connection_set_write_fd(struct s2n_connection *conn, int wfd)
 {
-    struct s2n_blob ctx_mem = { 0 };
-    struct s2n_socket_write_io_context *peer_socket_ctx = NULL;
-
     POSIX_ENSURE_REF(conn);
-    POSIX_GUARD(s2n_alloc(&ctx_mem, sizeof(struct s2n_socket_write_io_context)));
-    POSIX_GUARD(s2n_blob_zero(&ctx_mem));
-
-    peer_socket_ctx = (struct s2n_socket_write_io_context *) (void *) ctx_mem.data;
-    peer_socket_ctx->fd = wfd;
-
     POSIX_GUARD(s2n_connection_set_send_cb(conn, s2n_socket_write));
-    POSIX_GUARD(s2n_connection_set_send_ctx(conn, peer_socket_ctx));
+    conn->socket_io.write = (struct s2n_socket_write_io_context) { .fd = wfd };
+    POSIX_GUARD(s2n_connection_set_send_ctx(conn, &conn->socket_io.write));
     conn->managed_send_io = true;
 
     /* This is only needed if the user is using corked io.

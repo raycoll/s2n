@@ -43,6 +43,7 @@
 #include "unstable/events.h"
 #include "utils/s2n_atomic.h"
 #include "utils/s2n_mem.h"
+#include "utils/s2n_socket.h"
 #include "utils/s2n_timer.h"
 
 #define S2N_TLS_PROTOCOL_VERSION_LEN 2
@@ -406,6 +407,11 @@ struct s2n_connection {
     uint8_t recv_key_updated;
 
     struct s2n_event_handshake handshake_event;
+
+#ifndef _WIN32
+    /* Managed I/O borrows these contexts. Custom I/O retains its own pointers. */
+    struct s2n_socket_io_context socket_io;
+#endif
 };
 
 S2N_CLEANUP_RESULT s2n_connection_ptr_free(struct s2n_connection **s2n_connection);

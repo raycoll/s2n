@@ -101,7 +101,11 @@ int s2n_renegotiate_wipe(struct s2n_connection *conn)
     uint64_t wire_bytes_in = conn->wire_bytes_in;
     uint64_t wire_bytes_out = conn->wire_bytes_out;
 
-    /* Save io settings */
+    /* Managed callback pointers remain valid across the wipe, but the
+     * socket descriptors and saved options they refer to are cleared. */
+#ifndef _WIN32
+    struct s2n_socket_io_context socket_io = conn->socket_io;
+#endif
     bool send_managed = conn->managed_send_io;
     s2n_send_fn *send_fn = conn->send;
     void *send_ctx = conn->send_io_context;
@@ -150,6 +154,9 @@ int s2n_renegotiate_wipe(struct s2n_connection *conn)
     conn->client_protocol_version = client_protocol_version;
     conn->wire_bytes_in = wire_bytes_in;
     conn->wire_bytes_out = wire_bytes_out;
+#ifndef _WIN32
+    conn->socket_io = socket_io;
+#endif
     conn->managed_send_io = send_managed;
     conn->send = send_fn;
     conn->send_io_context = send_ctx;

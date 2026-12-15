@@ -21,7 +21,9 @@
  */
 #ifndef _WIN32
 
-    #include "tls/s2n_connection.h"
+    #include <stdint.h>
+
+struct s2n_connection;
 
 /* The default read I/O context for communication over a socket */
 struct s2n_socket_read_io_context {
@@ -43,6 +45,11 @@ struct s2n_socket_write_io_context {
     /* Original TCP_CORK socket option settings before s2n takes over the fd */
     unsigned int original_cork_is_set : 1;
     int original_cork_val;
+};
+
+struct s2n_socket_io_context {
+    struct s2n_socket_read_io_context read;
+    struct s2n_socket_write_io_context write;
 };
 
 int s2n_socket_quickack(struct s2n_connection *conn);
