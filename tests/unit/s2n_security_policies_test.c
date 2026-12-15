@@ -417,6 +417,11 @@ int main(int argc, char **argv)
             "CloudFront-Upstream-TLS-1-1-2025-PQ-KX",
             "CloudFront-Upstream-TLS-1-2-2025-PQ-KX",
             "CloudFront-Upstream-TLS-1-3-2025-PQ-KX",
+            "CloudFront-Upstream-2026-PQ-KX",
+            "CloudFront-Upstream-TLS-1-0-2026-PQ-KX",
+            "CloudFront-Upstream-TLS-1-1-2026-PQ-KX",
+            "CloudFront-Upstream-TLS-1-2-2026-PQ-KX",
+            "CloudFront-Upstream-TLS-1-3-2026-PQ-KX",
             /* AWS Common Runtime SDK */
             "AWS-CRT-SDK-SSLv3.0",
             "AWS-CRT-SDK-TLSv1.0",
