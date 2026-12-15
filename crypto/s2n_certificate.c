@@ -49,6 +49,9 @@ int s2n_create_cert_chain_from_stuffer(struct s2n_cert_chain *cert_chain_out, st
     struct s2n_cert **insert = &cert_chain_out->head;
     uint32_t chain_size = 0;
     while (s2n_stuffer_has_pem_encapsulated_block(chain_in_stuffer)) {
+        /* Each node owns its DER copy. Reuse the scratch space so it only
+         * needs to fit the largest certificate. */
+        POSIX_GUARD(s2n_stuffer_rewrite(&cert_out_stuffer));
         int result = s2n_stuffer_certificate_from_pem(chain_in_stuffer, &cert_out_stuffer);
         POSIX_ENSURE(result == S2N_SUCCESS, S2N_ERR_INVALID_PEM);
 
