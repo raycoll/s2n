@@ -504,19 +504,24 @@ static S2N_RESULT s2n_client_hello_parse_message_impl(struct s2n_client_hello **
     client_hello->alloced = true;
     ZERO_TO_DISABLE_DEFER_CLEANUP(mem);
 
-    DEFER_CLEANUP(struct s2n_stuffer in = { 0 }, s2n_stuffer_free);
-    RESULT_GUARD_POSIX(s2n_stuffer_alloc(&in, raw_message_size));
-    RESULT_GUARD_POSIX(s2n_stuffer_write_bytes(&in, raw_message, raw_message_size));
+    /* Only the header needs staging. Parse it with the same reader used for
+     * connection I/O, including the short-header error.
+     */
+    RESULT_STACK_BLOB(header, TLS_HANDSHAKE_HEADER_LENGTH, TLS_HANDSHAKE_HEADER_LENGTH);
+    struct s2n_stuffer in = { .blob = header };
+    RESULT_GUARD_POSIX(s2n_stuffer_write_bytes(&in, raw_message, S2N_MIN(header.size, raw_message_size)));
 
     uint8_t message_type = 0;
     uint32_t message_len = 0;
     RESULT_GUARD(s2n_handshake_parse_header(&in, &message_type, &message_len));
     RESULT_ENSURE(message_type == TLS_CLIENT_HELLO, S2N_ERR_BAD_MESSAGE);
-    RESULT_ENSURE(message_len == s2n_stuffer_data_available(&in), S2N_ERR_BAD_MESSAGE);
+    RESULT_ENSURE(message_len > 0 && message_len == raw_message_size - header.size, S2N_ERR_BAD_MESSAGE);
 
-    RESULT_GUARD_POSIX(s2n_collect_client_hello(client_hello, &in));
-    RESULT_ENSURE(s2n_stuffer_data_available(&in) == 0, S2N_ERR_BAD_MESSAGE);
-
+    /* parse_raw erases the random from its input. Give it an owned body
+     * without first copying the entire message into a temporary allocation.
+     */
+    RESULT_GUARD_POSIX(s2n_alloc(&client_hello->raw_message, message_len));
+    RESULT_CHECKED_MEMCPY(client_hello->raw_message.data, raw_message + header.size, message_len);
     RESULT_GUARD(s2n_client_hello_parse_raw(client_hello));
 
     *result = client_hello;
