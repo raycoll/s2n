@@ -534,7 +534,7 @@ S2N_RESULT s2n_resumption_state_tls13_apply(struct s2n_resumption_state_tls13 *s
     /* Remove all previously-set PSKs. To keep the session ticket API behavior consistent
      * across protocol versions, we currently only support setting a single resumption PSK. */
     RESULT_GUARD(s2n_psk_parameters_wipe(&conn->psk_params));
-    RESULT_GUARD_POSIX(s2n_connection_append_psk(conn, &psk));
+    RESULT_GUARD(s2n_connection_take_resumption_psk(conn, &psk));
 
     return S2N_RESULT_OK;
 }

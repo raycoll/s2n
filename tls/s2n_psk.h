@@ -90,3 +90,8 @@ int s2n_psk_verify_binder(struct s2n_connection *conn, struct s2n_psk *psk,
 
 S2N_RESULT s2n_connection_set_psk_type(struct s2n_connection *conn, s2n_psk_type type);
 S2N_RESULT s2n_psk_validate_keying_material(struct s2n_connection *conn);
+
+/* Only for an independently owned, validated PSK constructed by session deserialization.
+ * The caller retains ownership on failure. On success the list owns all buffers.
+ */
+S2N_RESULT s2n_connection_take_resumption_psk(struct s2n_connection *conn, struct s2n_psk *psk);

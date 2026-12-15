@@ -613,7 +613,7 @@ S2N_RESULT s2n_connection_set_psk_type(struct s2n_connection *conn, s2n_psk_type
     return S2N_RESULT_OK;
 }
 
-int s2n_connection_append_psk(struct s2n_connection *conn, struct s2n_psk *input_psk)
+static int s2n_connection_prepare_psk_append(struct s2n_connection *conn, struct s2n_psk *input_psk)
 {
     POSIX_ENSURE_REF(conn);
     POSIX_ENSURE_REF(input_psk);
@@ -648,6 +648,26 @@ int s2n_connection_append_psk(struct s2n_connection *conn, struct s2n_psk *input
 
         POSIX_ENSURE(list_size + psk_size + S2N_EXTENSION_HEADER_LENGTH <= UINT16_MAX, S2N_ERR_OFFERED_PSKS_TOO_LONG);
     }
+
+    return S2N_SUCCESS;
+}
+
+S2N_RESULT s2n_connection_take_resumption_psk(struct s2n_connection *conn, struct s2n_psk *psk)
+{
+    RESULT_ENSURE_REF(psk);
+    RESULT_ENSURE_EQ(psk->type, S2N_PSK_TYPE_RESUMPTION);
+    RESULT_GUARD_POSIX(s2n_connection_prepare_psk_append(conn, psk));
+
+    struct s2n_array *psk_list = &conn->psk_params.psk_list;
+    RESULT_GUARD(s2n_array_insert_and_copy(psk_list, psk_list->len, psk));
+    ZERO_TO_DISABLE_DEFER_CLEANUP(*psk);
+    return S2N_RESULT_OK;
+}
+
+int s2n_connection_append_psk(struct s2n_connection *conn, struct s2n_psk *input_psk)
+{
+    POSIX_GUARD(s2n_connection_prepare_psk_append(conn, input_psk));
+    struct s2n_array *psk_list = &conn->psk_params.psk_list;
 
     DEFER_CLEANUP(struct s2n_psk new_psk = { 0 }, s2n_psk_wipe);
     POSIX_ENSURE(s2n_result_is_ok(s2n_psk_clone(&new_psk, input_psk)), S2N_ERR_INVALID_ARGUMENT);
