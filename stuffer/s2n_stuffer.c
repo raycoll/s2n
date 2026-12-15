@@ -315,7 +315,10 @@ int s2n_stuffer_erase_and_read_bytes(struct s2n_stuffer *stuffer, uint8_t *data,
 int s2n_stuffer_skip_write(struct s2n_stuffer *stuffer, const uint32_t n)
 {
     POSIX_PRECONDITION(s2n_stuffer_validate(stuffer));
-    POSIX_GUARD(s2n_stuffer_reserve_space(stuffer, n));
+    /* Avoid revalidating the same stuffer for every write that already fits. */
+    if (s2n_stuffer_space_remaining(stuffer) < n) {
+        POSIX_GUARD(s2n_stuffer_reserve_space(stuffer, n));
+    }
     stuffer->write_cursor += n;
     stuffer->high_water_mark = S2N_MAX(stuffer->write_cursor, stuffer->high_water_mark);
     POSIX_POSTCONDITION(s2n_stuffer_validate(stuffer));
