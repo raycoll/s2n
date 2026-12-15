@@ -83,6 +83,41 @@ S2N_RESULT s2n_protocol_preferences_append(struct s2n_blob *application_protocol
     return S2N_RESULT_OK;
 }
 
+static S2N_RESULT s2n_protocol_name_length(const char *name, uint8_t *length)
+{
+    RESULT_ENSURE_REF(name);
+    RESULT_ENSURE_MUT(length);
+
+    /**
+     *= https://www.rfc-editor.org/rfc/rfc7301#section-3.1
+     *# Empty strings
+     *# MUST NOT be included and byte strings MUST NOT be truncated.
+     */
+    size_t size = strlen(name);
+    RESULT_ENSURE(size > 0 && size <= UINT8_MAX, S2N_ERR_INVALID_APPLICATION_PROTOCOL);
+    *length = (uint8_t) size;
+    return S2N_RESULT_OK;
+}
+
+static S2N_RESULT s2n_protocol_preferences_encode(struct s2n_blob *output, const char *const *protocols, int protocol_count)
+{
+    RESULT_ENSURE_MUT(output);
+    RESULT_ENSURE_REF(protocols);
+
+    uint32_t written = 0;
+    for (int i = 0; i < protocol_count; i++) {
+        uint8_t length = 0;
+        RESULT_GUARD(s2n_protocol_name_length(protocols[i], &length));
+        RESULT_ENSURE_LTE(written + sizeof(length) + length, output->size);
+        output->data[written++] = length;
+        RESULT_CHECKED_MEMCPY(output->data + written, protocols[i], length);
+        written += length;
+    }
+    RESULT_ENSURE_EQ(written, output->size);
+
+    return S2N_RESULT_OK;
+}
+
 S2N_RESULT s2n_protocol_preferences_set(struct s2n_blob *application_protocols, const char *const *protocols, int protocol_count)
 {
     RESULT_ENSURE_MUT(application_protocols);
@@ -93,35 +128,32 @@ S2N_RESULT s2n_protocol_preferences_set(struct s2n_blob *application_protocols, 
         return S2N_RESULT_OK;
     }
 
-    DEFER_CLEANUP(struct s2n_blob new_protocols = { 0 }, s2n_free);
-
-    /* Allocate enough space to avoid a reallocation for every entry
-     *
-     * We assume that each protocol is most likely 8 bytes or less.
-     * If it ends up being larger, we will expand the blob automatically
-     * in the append method.
-     */
-    RESULT_GUARD_POSIX(s2n_realloc(&new_protocols, protocol_count * 8));
-
-    /* set the size back to 0 so we start at the beginning.
-     * s2n_realloc will just update the size field here
-     */
-    RESULT_GUARD_POSIX(s2n_realloc(&new_protocols, 0));
+    /* Size the entire length-prefixed list before allocating or replacing anything. */
     RESULT_ENSURE_GTE(protocol_count, 0);
-
-    for (size_t i = 0; i < (size_t) protocol_count; i++) {
-        const uint8_t *protocol = (const uint8_t *) protocols[i];
-        size_t length = strlen(protocols[i]);
-
-        /**
-         *= https://www.rfc-editor.org/rfc/rfc7301#section-3.1
-         *# Empty strings
-         *# MUST NOT be included and byte strings MUST NOT be truncated.
-         */
-        RESULT_ENSURE(length < 256, S2N_ERR_INVALID_APPLICATION_PROTOCOL);
-
-        RESULT_GUARD(s2n_protocol_preferences_append(&new_protocols, protocol, (uint8_t) length));
+    uint32_t total = 0;
+    for (int i = 0; i < protocol_count; i++) {
+        uint8_t length = 0;
+        RESULT_GUARD(s2n_protocol_name_length(protocols[i], &length));
+        total += sizeof(length) + length;
+        RESULT_ENSURE(total <= UINT16_MAX, S2N_ERR_INVALID_APPLICATION_PROTOCOL);
     }
+
+    /* Stage small replacements before resizing, since names can point into the old list.
+     * Bound stack use to one maximum-length name and its prefix, and release
+     * large allocations when switching to a much smaller list.
+     */
+    if (total <= application_protocols->allocated && S2N_MAX(total, application_protocols->size) <= UINT8_MAX + 1) {
+        RESULT_STACK_BLOB(scratch, total, UINT8_MAX + 1);
+        DEFER_CLEANUP(struct s2n_blob encoded = scratch, s2n_blob_zero);
+        RESULT_GUARD(s2n_protocol_preferences_encode(&encoded, protocols, protocol_count));
+        RESULT_GUARD_POSIX(s2n_realloc(application_protocols, total));
+        RESULT_CHECKED_MEMCPY(application_protocols->data, encoded.data, total);
+        return S2N_RESULT_OK;
+    }
+
+    DEFER_CLEANUP(struct s2n_blob new_protocols = { 0 }, s2n_free);
+    RESULT_GUARD_POSIX(s2n_alloc(&new_protocols, total));
+    RESULT_GUARD(s2n_protocol_preferences_encode(&new_protocols, protocols, protocol_count));
 
     /* now we can free the previous list since we've validated all new input */
     RESULT_GUARD_POSIX(s2n_free(application_protocols));
