@@ -99,6 +99,7 @@ S2N_RESULT s2n_handshake_hashes_new(struct s2n_handshake_hashes **hashes)
 S2N_RESULT s2n_handshake_hashes_wipe(struct s2n_handshake_hashes *hashes)
 {
     RESULT_GUARD(s2n_handshake_hashes_reset_hashes(hashes));
+    hashes->peer_sig_scheme_list = (struct s2n_sig_scheme_list) { 0 };
     return S2N_RESULT_OK;
 }
 

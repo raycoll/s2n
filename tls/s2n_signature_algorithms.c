@@ -172,11 +172,10 @@ S2N_RESULT s2n_signature_algorithm_recv(struct s2n_connection *conn, struct s2n_
 }
 
 static S2N_RESULT s2n_signature_algorithms_validate_supported_by_peer(
-        struct s2n_connection *conn, uint16_t iana)
+        const struct s2n_sig_scheme_list *peer_list, uint16_t iana)
 {
-    RESULT_ENSURE_REF(conn);
+    RESULT_ENSURE_REF(peer_list);
 
-    const struct s2n_sig_scheme_list *peer_list = &conn->handshake_params.peer_sig_scheme_list;
     for (size_t i = 0; i < peer_list->len; i++) {
         if (peer_list->iana_list[i] == iana) {
             return S2N_RESULT_OK;
@@ -187,9 +186,9 @@ static S2N_RESULT s2n_signature_algorithms_validate_supported_by_peer(
 }
 
 static bool s2n_signature_algorithm_is_supported_by_peer(
-        struct s2n_connection *conn, uint16_t iana)
+        const struct s2n_sig_scheme_list *peer_list, uint16_t iana)
 {
-    return s2n_result_is_ok(s2n_signature_algorithms_validate_supported_by_peer(conn, iana));
+    return s2n_result_is_ok(s2n_signature_algorithms_validate_supported_by_peer(peer_list, iana));
 }
 
 S2N_RESULT s2n_signature_algorithm_select(struct s2n_connection *conn)
@@ -222,6 +221,8 @@ S2N_RESULT s2n_signature_algorithm_select(struct s2n_connection *conn)
     RESULT_GUARD_POSIX(s2n_connection_get_signature_preferences(conn, &signature_preferences));
     RESULT_ENSURE_REF(signature_preferences);
 
+    RESULT_ENSURE_REF(conn->handshake.hashes);
+    const struct s2n_sig_scheme_list *peer_list = &conn->handshake.hashes->peer_sig_scheme_list;
     const struct s2n_signature_scheme *fallback_candidate = NULL;
 
     /* We use local preference order, not peer preference order, so we iterate
@@ -280,8 +281,7 @@ S2N_RESULT s2n_signature_algorithm_select(struct s2n_connection *conn)
          *# one of those present in the supported_signature_algorithms field
          *# of the CertificateRequest message.
          */
-        bool is_peer_supported = s2n_signature_algorithm_is_supported_by_peer(
-                conn, candidate->iana_value);
+        bool is_peer_supported = s2n_signature_algorithm_is_supported_by_peer(peer_list, candidate->iana_value);
         if (is_peer_supported) {
             *chosen_sig_scheme = candidate;
             return S2N_RESULT_OK;
@@ -359,6 +359,13 @@ S2N_RESULT s2n_signature_algorithms_supported_list_send(struct s2n_connection *c
     RESULT_GUARD_POSIX(s2n_stuffer_write_vector_size(&size));
 
     return S2N_RESULT_OK;
+}
+
+int s2n_recv_peer_sig_scheme_list(struct s2n_connection *conn, struct s2n_stuffer *in)
+{
+    POSIX_ENSURE_REF(conn);
+    POSIX_ENSURE_REF(conn->handshake.hashes);
+    return s2n_recv_supported_sig_scheme_list(in, &conn->handshake.hashes->peer_sig_scheme_list);
 }
 
 int s2n_recv_supported_sig_scheme_list(struct s2n_stuffer *in, struct s2n_sig_scheme_list *sig_hash_algs)

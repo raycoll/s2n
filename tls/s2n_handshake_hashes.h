@@ -18,6 +18,7 @@
 #include "api/s2n.h"
 #include "crypto/s2n_hash.h"
 #include "crypto/s2n_tls13_keys.h"
+#include "tls/s2n_signature_algorithms.h"
 
 struct s2n_handshake_hashes {
     struct s2n_hash_state md5;
@@ -36,6 +37,12 @@ struct s2n_handshake_hashes {
      * Do NOT rely on this hash state maintaining its value outside of the current context.
      */
     struct s2n_hash_state hash_workspace;
+
+    /* Only needed during the handshake. The server receives these offers in
+     * ClientHello and the client in CertificateRequest. Keep the selected
+     * schemes on the connection after this workspace is released.
+     */
+    struct s2n_sig_scheme_list peer_sig_scheme_list;
 };
 
 S2N_RESULT s2n_handshake_hashes_new(struct s2n_handshake_hashes **hashes);

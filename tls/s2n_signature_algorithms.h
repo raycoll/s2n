@@ -33,6 +33,7 @@ S2N_RESULT s2n_signature_algorithm_recv(struct s2n_connection *conn, struct s2n_
 
 S2N_RESULT s2n_signature_algorithm_select(struct s2n_connection *conn);
 
+int s2n_recv_peer_sig_scheme_list(struct s2n_connection *conn, struct s2n_stuffer *in);
 int s2n_recv_supported_sig_scheme_list(struct s2n_stuffer *in, struct s2n_sig_scheme_list *sig_hash_algs);
 S2N_RESULT s2n_signature_algorithms_supported_list_send(struct s2n_connection *conn,
         struct s2n_stuffer *out);

@@ -102,15 +102,7 @@ struct s2n_handshake_parameters {
     struct s2n_pkey server_public_key;
     struct s2n_pkey client_public_key;
     struct s2n_blob client_cert_chain;
-    s2n_pkey_type client_cert_pkey_type;
 
-    /* Signature/hash algorithm pairs offered by the peer.
-     *
-     * In the case of server connections, this list contains the client's supported signature
-     * schemes offered in the ClientHello. In the case of client connections, this list contains
-     * the server's supported signature schemes offered in the CertificateRequest.
-     */
-    struct s2n_sig_scheme_list peer_sig_scheme_list;
     /* Signature scheme chosen by the server */
     const struct s2n_signature_scheme *server_cert_sig_scheme;
     /* Signature scheme chosen by the client */
@@ -147,6 +139,7 @@ struct s2n_handshake_parameters {
     uint8_t wc_sni_match_exists;
 
     uint8_t server_random[S2N_TLS_RANDOM_DATA_LEN];
+    s2n_pkey_type client_cert_pkey_type;
 };
 
 struct s2n_handshake {
