@@ -27,7 +27,8 @@
 #include "utils/s2n_result.h"
 #include "utils/s2n_safety.h"
 
-#define S2N_INITIAL_TABLE_SIZE 1024
+#define S2N_INITIAL_TABLE_SIZE    1024
+#define S2N_MAP_LINEAR_SCAN_LIMIT 16
 
 static S2N_RESULT s2n_map_slot(const struct s2n_map *map, struct s2n_blob *key, uint32_t *slot)
 {
@@ -194,29 +195,39 @@ S2N_RESULT s2n_map_lookup(const struct s2n_map *map, struct s2n_blob *key, struc
     RESULT_ENSURE_REF(map);
     RESULT_ENSURE(map->immutable, S2N_ERR_MAP_MUTABLE);
 
+    /* For small certificate maps a bounded scan is cheaper than SHA-256.
+     * Preserve the input check normally performed by s2n_hash_update.
+     */
+    const bool scan = map->capacity <= S2N_MAP_LINEAR_SCAN_LIMIT;
     uint32_t slot = 0;
-    RESULT_GUARD(s2n_map_slot(map, key, &slot));
-    const uint32_t initial_slot = slot;
+    if (scan) {
+        RESULT_ENSURE(map->capacity != 0, S2N_ERR_SAFETY);
+        RESULT_ENSURE_REF(key);
+        RESULT_ENSURE(S2N_MEM_IS_READABLE(key->data, key->size), S2N_ERR_PRECONDITION_VIOLATION);
+    } else {
+        RESULT_GUARD(s2n_map_slot(map, key, &slot));
+    }
 
-    while (map->table[slot].key.size) {
-        if (key->size != map->table[slot].key.size || memcmp(key->data, map->table[slot].key.data, key->size)) {
-            slot++;
-            slot %= map->capacity;
-            /* We went over all the slots but found no match */
-            if (slot == initial_slot) {
+    const uint32_t initial_slot = slot;
+    do {
+        const struct s2n_map_entry *entry = &map->table[slot];
+        if (!entry->key.size) {
+            /* An empty slot ends a hash probe, but a scan may have started
+             * before the key's natural slot.
+             */
+            if (!scan) {
                 break;
             }
-            continue;
+        } else if (entry->key.size == key->size && memcmp(key->data, entry->key.data, key->size) == 0) {
+            RESULT_GUARD_POSIX(s2n_blob_init(value, entry->value.data, entry->value.size));
+            *key_found = true;
+            return S2N_RESULT_OK;
         }
-
-        /* We found a match */
-        struct s2n_blob entry_value = map->table[slot].value;
-        RESULT_GUARD_POSIX(s2n_blob_init(value, entry_value.data, entry_value.size));
-
-        *key_found = true;
-
-        return S2N_RESULT_OK;
-    }
+        slot++;
+        if (slot == map->capacity) {
+            slot = 0;
+        }
+    } while (slot != initial_slot);
 
     *key_found = false;
 
