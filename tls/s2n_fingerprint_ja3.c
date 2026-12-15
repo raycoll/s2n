@@ -57,14 +57,17 @@ static S2N_RESULT s2n_fingerprint_ja3_iana(struct s2n_fingerprint_hash *hash,
         *is_list = true;
     }
 
-    /* snprintf always appends a '\0' to the output,
-     * but that extra '\0' is not included in the return value */
-    char str[S2N_UINT16_STR_MAX_SIZE + 1] = { 0 };
-    int written = snprintf(str, sizeof(str), "%u", iana);
-    RESULT_ENSURE_GT(written, 0);
-    RESULT_ENSURE_LTE(written, S2N_UINT16_STR_MAX_SIZE);
+    /* Write the decimal digits backwards. The hash takes a length, so
+     * even the largest uint16_t fits without a trailing NUL.
+     */
+    char str[S2N_UINT16_STR_MAX_SIZE] = { 0 };
+    size_t start = sizeof(str);
+    do {
+        str[--start] = '0' + (iana % 10);
+        iana /= 10;
+    } while (iana);
 
-    RESULT_GUARD(s2n_fingerprint_hash_add_str(hash, str, written));
+    RESULT_GUARD(s2n_fingerprint_hash_add_str(hash, str + start, sizeof(str) - start));
     return S2N_RESULT_OK;
 }
 
