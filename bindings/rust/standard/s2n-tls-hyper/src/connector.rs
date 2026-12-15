@@ -192,11 +192,7 @@ where
         //    protocols that the client advertises, then the server SHALL respond
         //    with a fatal "no_application_protocol" alert.
         let builder = connection::ModifiedBuilder::new(self.conn_builder.clone(), |conn| {
-            conn.set_application_protocol_preference([
-                b"h2".to_vec(),
-                b"http/1.1".to_vec(),
-                b"http/1.0".to_vec(),
-            ])
+            conn.set_application_protocol_preference(["h2", "http/1.1", "http/1.0"])
         });
 
         // IPv6 addresses are enclosed in square brackets within the host of a URI (e.g.
