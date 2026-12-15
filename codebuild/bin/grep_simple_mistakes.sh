@@ -45,13 +45,17 @@ KNOWN_MISSES=(
     "s2n_async_pkey_op_perform"
     "s2n_config_get_client_auth_type"
 )
+# Read the bindings once. Keep all calls and all links after the first
+# documentation marker on each line, including multiple links on one line.
+BINDING_LINES=$(grep -rhE '\(|///' "$BINDINGS") || { echo "Cannot read binding calls or docs" >&2; exit 1; }
+CALLS=$(grep -oE '[[:alnum:]_]+\(' <<< "$BINDING_LINES")
+DOCS=$(awk 'index($0, "///") { print substr($0, index($0, "///") + 3) }' <<< "$BINDING_LINES")
+
 C_DOCS_FAILED=0
 for api in $C_APIS; do
     if [[ "${KNOWN_MISSES[*]}" =~ "$api" ]]; then continue; fi
-    CALLS=`grep -ro "$api(" $BINDINGS | wc -l`
-    if [ "$CALLS" == 0 ]; then continue; fi
-    DOCS=$(grep -ro "///.* \[\`$api\`\]" $BINDINGS | wc -l)
-    if [ "$DOCS" == 0 ]; then
+    if [[ $CALLS != *"$api("* ]]; then continue; fi
+    if [[ $DOCS != *" [\`$api\`]"* ]]; then
       if [ $C_DOCS_FAILED == 0 ]; then
         C_DOCS_FAILED=1
         FAILED=1
