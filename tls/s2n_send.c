@@ -113,25 +113,20 @@ S2N_RESULT s2n_sendv_with_offset_total_size(const struct iovec *bufs, ssize_t co
         RESULT_ENSURE_REF(bufs);
     }
 
+    /* A valid offset and remaining length each fit in ssize_t, so their
+     * sum fits in size_t. Check for overflow as we sum, then apply the
+     * offset once instead of consuming it separately in every iovec.
+     */
     size_t total_size = 0;
     for (ssize_t i = 0; i < count; i++) {
         size_t iov_len = bufs[i].iov_len;
-        /* Account for any offset */
-        if (offs > 0) {
-            size_t offs_consumed = S2N_MIN((size_t) offs, iov_len);
-            iov_len -= offs_consumed;
-            offs -= offs_consumed;
-        }
         RESULT_ENSURE(S2N_ADD_IS_OVERFLOW_SAFE(total_size, iov_len, SIZE_MAX),
                 S2N_ERR_INVALID_ARGUMENT);
         total_size += iov_len;
     }
 
-    /* We must have fully accounted for the offset, or else the offset is larger
-     * than the available data and our inputs are invalid.
-     */
-    RESULT_ENSURE(offs == 0, S2N_ERR_INVALID_ARGUMENT);
-
+    RESULT_ENSURE(offs >= 0 && (size_t) offs <= total_size, S2N_ERR_INVALID_ARGUMENT);
+    total_size -= (size_t) offs;
     RESULT_ENSURE(total_size <= SSIZE_MAX, S2N_ERR_INVALID_ARGUMENT);
     *total_size_out = total_size;
     return S2N_RESULT_OK;
@@ -171,6 +166,17 @@ ssize_t s2n_sendv_with_offset_impl(struct s2n_connection *conn, const struct iov
         writer = conn->client;
     }
 
+    /* Skip fully acknowledged vectors before sizing the remaining data.
+     * Keep the last vector so sizing still rejects offsets past the end.
+     */
+    if (offs > 0 && count > 1) {
+        POSIX_ENSURE_REF(bufs);
+        while (count > 1 && (size_t) offs >= bufs->iov_len) {
+            offs -= bufs->iov_len;
+            bufs++;
+            count--;
+        }
+    }
     POSIX_GUARD_RESULT(s2n_sendv_with_offset_total_size(bufs, count, offs, &total_size));
     /* Defensive check against an invalid retry */
     POSIX_ENSURE(conn->current_user_data_consumed <= total_size, S2N_ERR_SEND_SIZE);
@@ -214,7 +220,7 @@ ssize_t s2n_sendv_with_offset_impl(struct s2n_connection *conn, const struct iov
 
         /* Write and encrypt the record */
         int written_to_record = s2n_record_writev(conn, TLS_APPLICATION_DATA, bufs, count,
-                conn->current_user_data_consumed + offs, to_write);
+                conn->current_user_data_consumed + (size_t) offs, to_write);
         POSIX_GUARD(written_to_record);
         conn->current_user_data_consumed += written_to_record;
         conn->active_application_bytes_consumed += written_to_record;
