@@ -73,7 +73,7 @@ done
 #############################################
 S2N_FILES_ASSERT_NOT_USING_MEMCPY=$(find "$PWD" -type f -name "s2n*.[ch]" -not -path "*/tests/*")
 for file in $S2N_FILES_ASSERT_NOT_USING_MEMCPY; do
-  RESULT_NUM_LINES=`grep 'memcpy(' $file | wc -l`
+  RESULT_NUM_LINES=$(grep -c 'memcpy(' "$file")
   if [ "${RESULT_NUM_LINES}" != 0 ]; then
     echo "Found ${RESULT_NUM_LINES} raw 'memcpy' calls in $file"
     FAILED=1
@@ -98,7 +98,7 @@ KNOWN_MEMCMP_USAGE["$PWD/utils/s2n_map.c"]=3
 for file in $S2N_FILES_ASSERT_NOT_USING_MEMCMP; do
   # NOTE: this matches on 'memcmp', which will also match comments. However, there
   # are no uses of 'memcmp' in comments so we opt for this stricter check.
-  RESULT_NUM_LINES=`grep -n 'memcmp' $file | wc -l`
+  RESULT_NUM_LINES=$(grep -c 'memcmp' "$file")
 
   # set default KNOWN_MEMCMP_USAGE value
   [ -z "${KNOWN_MEMCMP_USAGE["$file"]}" ] && KNOWN_MEMCMP_USAGE["$file"]="0"
