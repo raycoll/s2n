@@ -108,14 +108,15 @@ int s2n_x509_trust_store_add_pem(struct s2n_x509_trust_store *store, const char 
     POSIX_GUARD(s2n_stuffer_growable_alloc(&der_out_stuffer, 2048));
 
     do {
-        DEFER_CLEANUP(struct s2n_blob next_cert = { 0 }, s2n_free);
-
+        /* d2i_X509 consumes the DER during this iteration. Decode each
+         * certificate at the beginning of the same buffer and pass it directly. */
+        POSIX_GUARD(s2n_stuffer_rewrite(&der_out_stuffer));
         POSIX_GUARD(s2n_stuffer_certificate_from_pem(&pem_in_stuffer, &der_out_stuffer));
-        POSIX_GUARD(s2n_alloc(&next_cert, s2n_stuffer_data_available(&der_out_stuffer)));
-        POSIX_GUARD(s2n_stuffer_read(&der_out_stuffer, &next_cert));
-
-        const uint8_t *data = next_cert.data;
-        DEFER_CLEANUP(X509 *ca_cert = d2i_X509(NULL, &data, next_cert.size), X509_free_pointer);
+        const uint8_t *data = der_out_stuffer.blob.data;
+        uint32_t size = s2n_stuffer_data_available(&der_out_stuffer);
+        /* Preserve the error previously returned by reading an empty DER blob. */
+        POSIX_ENSURE(size > 0, S2N_ERR_NULL);
+        DEFER_CLEANUP(X509 *ca_cert = d2i_X509(NULL, &data, size), X509_free_pointer);
         S2N_ERROR_IF(ca_cert == NULL, S2N_ERR_DECODE_CERTIFICATE);
 
         if (!X509_STORE_add_cert(store->trust_store, ca_cert)) {
